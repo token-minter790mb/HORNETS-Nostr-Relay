@@ -1,13 +1,11 @@
 package main
 
 import (
-	"context"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"sync"
-	"time"
 
 	"github.com/HORNET-Storage/hornet-storage/lib/handlers/count"
 	"github.com/HORNET-Storage/hornet-storage/lib/handlers/filter"
@@ -29,6 +27,7 @@ import (
 	"github.com/HORNET-Storage/hornet-storage/lib/handlers/nostr/kind9372"
 	"github.com/HORNET-Storage/hornet-storage/lib/handlers/nostr/kind9373"
 	"github.com/HORNET-Storage/hornet-storage/lib/handlers/nostr/kind9735"
+	"github.com/HORNET-Storage/hornet-storage/lib/handlers/nostr/kind9802"
 	universalhandler "github.com/HORNET-Storage/hornet-storage/lib/handlers/universal"
 	"github.com/HORNET-Storage/hornet-storage/lib/proxy"
 	"github.com/HORNET-Storage/hornet-storage/lib/signing"
@@ -58,6 +57,8 @@ func init() {
 	viper.SetDefault("key", "")
 	viper.SetDefault("web", false)
 	viper.SetDefault("proxy", true)
+	viper.SetDefault("port", "9000")
+	viper.SetDefault("relay_stats_db", "relay_stats.db")
 	viper.SetDefault("query_cache", map[string]string{
 		"hkind:2": "ItemName",
 	})
@@ -81,7 +82,6 @@ func init() {
 
 func main() {
 	wg := new(sync.WaitGroup)
-	ctx := context.Background()
 
 	// Private key
 	key := viper.GetString("key")
@@ -144,6 +144,7 @@ func main() {
 	nostr.RegisterHandler("kind/9735", kind9735.BuildKind9735Handler(store))
 	nostr.RegisterHandler("kind/9372", kind9372.BuildKind9372Handler(store))
 	nostr.RegisterHandler("kind/9373", kind9373.BuildKind9373Handler(store))
+	nostr.RegisterHandler("kind/9802", kind9802.BuildKind9802Handler(store))
 	nostr.RegisterHandler("kind/30023", kind30023.BuildKind30023Handler(store))
 	nostr.RegisterHandler("kind/10000", kind10000.BuildKind10000Handler(store))
 	nostr.RegisterHandler("kind/30000", kind30000.BuildKind30000Handler(store))
@@ -225,20 +226,12 @@ func main() {
 		}()
 	}
 
-	if err := setupMDNS(host, viper.GetString("serviceTag"), ctx); err != nil {
+	if err := web.SetupMDNS(host, viper.GetString("serviceTag")); err != nil {
 		log.Fatal(err)
 	}
 
-	// Wait a bit for discovery to happen
-	time.Sleep(20 * time.Second)
-
-	// Print out the peers each host knows about
-	fmt.Println("Host 1 peers:")
-	for _, p := range host.Peerstore().Peers() {
-		fmt.Println(p)
-	}
-
-	defer host.Close()
+	fmt.Printf("Host started with id: %s\n", host.ID())
+	fmt.Printf("Host started with address: %s\n", host.Addrs())
 
 	wg.Wait()
 }
